@@ -19,27 +19,20 @@ RunningHub documents its own ComfyUI extension. Loading its diffusion model, tex
 
 ## Generate a video
 
-[request.json](request.json) is a complete RunPod request. Set RUNPOD_API_KEY and RUNPOD_ENDPOINT_ID in your environment, then run this PowerShell example from the project folder. It submits one billable job, polls for completion and saves the first returned MP4.
+Create a `.env` file beside [generate.ps1](generate.ps1) and replace the placeholders with your RunPod credentials.
+
+```dotenv
+RUNPOD_API_KEY=your_api_key
+RUNPOD_ENDPOINT_ID=your_endpoint_id
+```
+
+Git ignores `.env`. Existing environment variables take precedence, so you can skip the file if both are already set. Run the script from the project folder in PowerShell.
 
 ```powershell
-$base = "https://api.runpod.ai/v2/$env:RUNPOD_ENDPOINT_ID"
-$headers = @{ Authorization = "Bearer $env:RUNPOD_API_KEY" }
-$job = Invoke-RestMethod -Method Post -Uri "$base/run" -Headers $headers -ContentType 'application/json' -InFile ./request.json
-Write-Host "Job $($job.id)"
-do {
-    Start-Sleep -Seconds 5
-    $result = Invoke-RestMethod -Uri "$base/status/$($job.id)" -Headers $headers
-    Write-Host $result.status
-} while ($result.status -in 'IN_QUEUE','IN_PROGRESS')
-if ($result.status -ne 'COMPLETED') { throw "$($result.status) $($result.error)" }
-$clip = $result.output.images | Where-Object { $_.filename -like '*.mp4' } | Select-Object -First 1
-if (!$clip) { throw "No MP4 returned. Check worker logs and job $($job.id)." }
-if ($clip.type -eq 'base64') {
-    [IO.File]::WriteAllBytes("$PWD/$($job.id).mp4", [Convert]::FromBase64String($clip.data))
-} else {
-    Write-Output $clip.data
-}
+./generate.ps1
 ```
+
+The script submits [request.json](request.json) as one billable job using [RunPod's /runsync endpoint](https://docs.runpod.io/serverless/endpoints/send-requests). If the job is still queued or running when the request returns, the script checks its status every five seconds. It saves the first inline MP4 as `<job-id>.mp4` in the current folder or prints the video URL for object storage.
 
 The [worker](https://github.com/runpod-workers/worker-comfyui/blob/5.10.0/handler.py) uses the images field for file results. Keep clips short for inline base64 responses. Larger videos may exceed response limits and require object storage.
 
