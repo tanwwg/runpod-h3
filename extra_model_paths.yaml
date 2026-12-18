@@ -1,0 +1,5 @@
+minimax_h3:
+  base_path: "${H3_SNAPSHOT}"
+  diffusion_models: .
+  text_encoders: .
+  vae: .
